@@ -10,6 +10,7 @@ E69F00, 56B4E9, 009E73, 0072B2 (varios colores).
 """
 
 import datetime as _dt
+import time
 
 import matplotlib.pyplot as plt
 import pandas as pd
@@ -55,20 +56,36 @@ def cargar_datos(token: str) -> pd.DataFrame:
     de 2026. La consulta va con caché para no agotar el límite de la llave.
     """
     filas = []
+    sesion = requests.Session()
+    sesion.headers.update({"User-Agent": "tablero-nasa-neows/1.0"})
     dia = FECHA_INICIO
     while dia <= FECHA_FIN:
         fin_bloque = min(dia + _dt.timedelta(days=6), FECHA_FIN)
-        resp = requests.get(
-            "https://api.nasa.gov/neo/rest/v1/feed",
-            params={
-                "start_date": str(dia),
-                "end_date": str(fin_bloque),
-                "api_key": token,
-            },
-            timeout=60,
-        )
-        if resp.status_code != 200:
-            raise RuntimeError(f"La API respondió con el código {resp.status_code}.")
+        resp = None
+        for intento in range(3):
+            try:
+                resp = sesion.get(
+                    "https://api.nasa.gov/neo/rest/v1/feed",
+                    params={
+                        "start_date": str(dia),
+                        "end_date": str(fin_bloque),
+                        "api_key": token,
+                    },
+                    timeout=60,
+                )
+            except requests.RequestException as exc:
+                if intento == 2:
+                    raise RuntimeError(f"no se pudo conectar con la API ({exc})")
+                time.sleep(2)
+                continue
+            if resp.status_code == 200:
+                break
+            if resp.status_code in (429, 500, 502, 503) and intento < 2:
+                time.sleep(2)
+                continue
+            raise RuntimeError(
+                f"la API respondió con el código {resp.status_code}"
+            )
         for neos in resp.json().get("near_earth_objects", {}).values():
             for neo in neos:
                 for ca in neo.get("close_approach_data", []):
@@ -113,10 +130,10 @@ except Exception:
 
 try:
     df = cargar_datos(TOKEN)
-except Exception:
+except Exception as exc:
     st.error(
-        "La API de la NASA no respondió. Revisa tu conexión o el token "
-        "y vuelve a intentarlo."
+        f"La API de la NASA no respondió ({exc}). Revisa tu conexión "
+        "o el token y vuelve a intentarlo."
     )
     st.stop()
 
