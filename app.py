@@ -95,8 +95,8 @@ def cargar_datos(token: str) -> pd.DataFrame:
                             "fecha": ca["close_approach_date"],
                             "nombre": neo["name"],
                             "diametro_km": (
-                                dia["estimated_diameter_min"]
-                                + dia["estimated_diameter_max"]
+                                dia_km["estimated_diameter_min"]
+                                + dia_km["estimated_diameter_max"]
                             )
                             / 2,
                             "velocidad_km_h": float(
